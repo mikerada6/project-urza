@@ -1,0 +1,130 @@
+spring:
+  application:
+    name: urza-market
+
+  datasource:
+    # Connection details are in application-local.yml (not committed to git)
+    # Or set via environment variables: DB_URL, DB_USERNAME, DB_PASSWORD
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/scrytrack_market}
+    username: ${DB_USERNAME:scrytrack-dev}
+    password: ${DB_PASSWORD:changeme}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 500  # Match RabbitMQ batch size for optimal throughput
+          batch_versioned_data: true
+        order_inserts: true
+        order_updates: true
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+  rabbitmq:
+    # RabbitMQ connection details are in application-local.yml
+    # Or set via environment variables: RABBITMQ_HOST, RABBITMQ_PORT, etc.
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        prefetch: 10
+        retry:
+          enabled: true
+          initial-interval: 3000
+          max-attempts: 3
+
+server:
+  port: 8082
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    enable:
+      hikari: true
+    export:
+      prometheus:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+    baggage:
+      enabled: true
+      correlation:
+        enabled: true
+  zipkin:
+    tracing:
+      # Zipkin endpoint is in application-local.yml
+      # Or set via environment variable: ZIPKIN_ENDPOINT
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+# Logging configuration
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+  level:
+    com.urza.market: INFO
+    org.springframework.amqp: INFO
+
+# Swagger/OpenAPI Configuration
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+# Urza Market - Batch Processing Configuration
+urza:
+  market:
+    batch:
+      # Batch size for RabbitMQ message processing
+      # Processes this many price updates in a single transaction
+      # Higher values = better throughput, but more memory usage
+      # Recommended: 500 for production, 100 for development
+      size: 500
+
+      # Concurrency for batch processing
+      # initial: Number of concurrent consumers to start with
+      # max: Maximum number of concurrent consumers (auto-scales under load)
+      concurrency:
+        initial: 4
+        max: 10
+
+    # Latest Prices Control
+    # Controls whether to update the latest_prices table during ingestion
+    #
+    # WHEN TO ENABLE (true):
+    # - Normal operations: Processing current Scryfall bulk data (twice daily)
+    # - Latest prices needed for real-time price tracking
+    # - Movers & shakers calculation
+    # - Collection valuation
+    #
+    # WHEN TO DISABLE (false):
+    # - Historical backfill: Loading old data from 2022-2024
+    # - Data migration: Bulk import of archived price data
+    # - Performance: Each update requires a SELECT + UPDATE (slower)
+    # - Avoiding churn: Historical data would overwrite current prices
+    #
+    # Default: false (safe for backfill operations)
+    # Production: true (enable for live operations)
+    update-latest-prices: false

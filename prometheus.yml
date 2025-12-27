@@ -1,0 +1,91 @@
+# Global config
+global:
+  scrape_interval: 15s      # Scrape targets every 15 seconds
+  evaluation_interval: 15s  # Evaluate rules every 15 seconds
+  external_labels:
+    cluster: 'urza-dev'
+    environment: 'development'
+
+# Alerting configuration (optional)
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['localhost:9093']  # If you have Alertmanager running
+
+# Load rules once and periodically evaluate them
+rule_files:
+  - "alert.rules.yml"  # Alert rules defined in GRAFANA_DASHBOARDS.md
+
+# Scrape configurations
+scrape_configs:
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Project Urza Services
+  # Development machine IP: 192.168.91.108
+
+  - job_name: 'urza-ingestor'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['192.168.91.108:8084']
+        labels:
+          service: 'ingestor'
+          application: 'urza-ingestor'
+    scrape_interval: 10s  # More frequent for active ingestion monitoring
+
+  - job_name: 'urza-catalog'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['192.168.91.108:8081']
+        labels:
+          service: 'catalog'
+          application: 'urza-catalog'
+
+  - job_name: 'urza-market'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['192.168.91.108:8082']
+        labels:
+          service: 'market'
+          application: 'urza-market'
+    scrape_interval: 10s  # More frequent for batch processing monitoring
+
+  - job_name: 'urza-collection'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['192.168.91.108:8083']
+        labels:
+          service: 'collection'
+          application: 'urza-collection'
+
+  - job_name: 'urza-user'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['192.168.91.108:8086']
+        labels:
+          service: 'user'
+          application: 'urza-user'
+
+  - job_name: 'urza-gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['192.168.91.108:8080']
+        labels:
+          service: 'gateway'
+          application: 'urza-gateway'
+
+  # RabbitMQ (if you have rabbitmq_exporter installed on Unraid)
+  - job_name: 'rabbitmq'
+    static_configs:
+      - targets: ['localhost:15692']  # RabbitMQ Prometheus plugin port
+        labels:
+          service: 'rabbitmq'
+
+  # PostgreSQL (if you have postgres_exporter installed on Unraid)
+  - job_name: 'postgresql'
+    static_configs:
+      - targets: ['localhost:9187']  # postgres_exporter port
+        labels:
+          service: 'postgresql'

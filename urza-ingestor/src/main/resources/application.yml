@@ -1,0 +1,127 @@
+spring:
+  application:
+    name: urza-ingestor
+
+  datasource:
+    # Connection details are in application-local.yml (not committed to git)
+    # Or set via environment variables: DB_URL, DB_USERNAME, DB_PASSWORD
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/scrytrack_ingest?stringtype=unspecified}
+    username: ${DB_USERNAME:scrytrack-dev}
+    password: ${DB_PASSWORD:changeme}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+
+  rabbitmq:
+    # RabbitMQ connection details are in application-local.yml
+    # Or set via environment variables: RABBITMQ_HOST, RABBITMQ_PORT, etc.
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        observation-enabled: true
+    template:
+      observation-enabled: true
+
+server:
+  port: 8084
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    enable:
+      hikari: true
+    export:
+      prometheus:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+    baggage:
+      enabled: true
+      correlation:
+        enabled: true
+  zipkin:
+    tracing:
+      # Zipkin endpoint is in application-local.yml
+      # Or set via environment variable: ZIPKIN_ENDPOINT
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+# Scryfall API Configuration
+scryfall:
+  bulk-data-url: https://api.scryfall.com/bulk-data
+  bulk-data-type: default_cards
+  rate-limit-delay-ms: 100
+  connect-timeout-ms: 10000
+  read-timeout-ms: 30000
+
+# Ingestion Job Configuration
+ingestion:
+  cron: ${INGEST_CRON:0 0 2 * * ?}  # Daily at 2 AM
+  enabled: ${INGEST_ENABLED:true}
+  batch-size: 1000
+
+  # Bulk Directory Processing - Back-pressure Control
+  bulk:
+    # Queue threshold for starting next file
+    # At 6k msg/sec: 30k = 5 seconds of work remaining
+    # Keeps consumers busy while next file parses
+    # Lower = more aggressive (less idle time)
+    # Higher = more conservative (larger safety buffer)
+    queue-threshold: 30000
+
+    # How often to check queue depth (milliseconds)
+    poll-interval-ms: 10000
+
+logging:
+  level:
+    # Application logs
+    com.urza.ingestor: INFO
+    com.urza.common: WARN
+
+    # Spring Framework - reduce noise
+    org.springframework: WARN
+    org.springframework.amqp: WARN
+    org.springframework.web: WARN
+    org.springframework.boot: WARN
+
+    # Hibernate
+    org.hibernate: WARN
+    org.hibernate.SQL: WARN
+
+    # Database
+    org.postgresql: WARN
+    com.zaxxer.hikari: WARN
+
+    # Flyway
+    org.flywaydb: INFO
+
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{traceId:-},%X{spanId:-}] - %msg%n"
+
+# Swagger/OpenAPI Configuration
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha

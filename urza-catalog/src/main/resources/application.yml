@@ -1,0 +1,144 @@
+spring:
+  application:
+    name: urza-catalog
+
+  datasource:
+    # Connection details are in application-local.yml (not committed to git)
+    # Or set via environment variables: DB_URL, DB_USERNAME, DB_PASSWORD
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/scrytrack_catalog?stringtype=unspecified}
+    username: ${DB_USERNAME:scrytrack-dev}
+    password: ${DB_PASSWORD:changeme}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+        type:
+          preferred_jdbc_type_for_enum: VARCHAR
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0  # Baseline at version 0, so V1 will still run
+    locations: classpath:db/migration
+    clean-disabled: false  # Allow flyway clean in development
+
+  rabbitmq:
+    host: 192.168.86.250
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        acknowledge-mode: auto
+        prefetch: 10
+        retry:
+          enabled: true
+          initial-interval: 3000
+          max-attempts: 3
+        observation-enabled: true
+    template:
+      observation-enabled: true
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    enable:
+      hikari: true
+    export:
+      prometheus:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://192.168.86.250:9411/api/v2/spans
+
+logging:
+  level:
+    # Application logs
+    com.urza.catalog: INFO
+    com.urza.common: WARN
+
+    # Spring Framework - reduce noise
+    org.springframework: WARN
+    org.springframework.amqp: WARN
+    org.springframework.web: WARN
+    org.springframework.boot: WARN
+
+    # Hibernate - turn off SQL logging
+    org.hibernate: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: WARN
+
+    # Database
+    org.postgresql: WARN
+    com.zaxxer.hikari: WARN
+
+    # Flyway
+    org.flywaydb: INFO
+
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{traceId:-},%X{spanId:-}] - %msg%n"
+
+# Swagger/OpenAPI Configuration
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+# Urza Application Configuration
+urza:
+  # Catalog service configuration
+  catalog:
+    # Log individual card changes (NEW/UPDATED) at INFO level
+    # Set to false during:
+    #   - Initial data load (first ingestion)
+    #   - Hash calculation changes (bulk re-processing)
+    #   - Bulk historical backfills
+    # Set to true for normal operation (rare NEW/UPDATED cards are significant)
+    log-card-changes: true
+
+  # Scryfall rate limiting
+  # API calls: Scryfall requests 50-100ms between calls (~10 requests/sec)
+  # Images: *.scryfall.io has relaxed limits, we use 25ms (~40 requests/sec)
+  # Cooldown: If ANY service gets 429, ALL services pause for this duration
+  scryfall:
+    api-rate-limit-ms: 100         # Conservative for API calls
+    image-rate-limit-ms: 25        # Faster for image downloads (600k+ images)
+    cooldown-duration-ms: 60000    # 60 second global pause if 429 detected
+
+  images:
+    # Local storage path for downloaded card images
+    # Images are organized as: {storage-path}/{printingId}/{faceIndex}/{imageFormat}.png
+    # Set via environment variable: IMAGES_STORAGE_PATH
+    storage-path: ${IMAGES_STORAGE_PATH:./images}
+
+  set-symbols:
+    # Local storage path for set symbol SVGs
+    # Symbols are organized as: {storage-path}/{setCode}.svg
+    # Set via environment variable: SET_SYMBOLS_STORAGE_PATH
+    storage-path: ${SET_SYMBOLS_STORAGE_PATH:./set-symbols}

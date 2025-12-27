@@ -1,0 +1,130 @@
+spring:
+  application:
+    name: urza-gateway
+
+  # Spring Cloud Gateway Routes
+  cloud:
+    gateway:
+      # Route definitions
+      routes:
+        # ========== OPENAPI DOCS AGGREGATION ==========
+        # These routes proxy the OpenAPI JSON from each service for Swagger UI
+        - id: market-api-docs
+          uri: http://localhost:8082
+          predicates:
+            - Path=/v3/api-docs/market
+          filters:
+            - RewritePath=/v3/api-docs/market, /api-docs
+
+        - id: catalog-api-docs
+          uri: http://localhost:8081
+          predicates:
+            - Path=/v3/api-docs/catalog
+          filters:
+            - RewritePath=/v3/api-docs/catalog, /api-docs
+
+        - id: ingestor-api-docs
+          uri: http://localhost:8084
+          predicates:
+            - Path=/v3/api-docs/ingestor
+          filters:
+            - RewritePath=/v3/api-docs/ingestor, /api-docs
+
+        # ========== INGESTOR SERVICE (port 8084) ==========
+        - id: ingestor-service
+          uri: http://localhost:8084
+          predicates:
+            - Path=/api/ingestion/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: ingestorCircuitBreaker
+                fallbackUri: forward:/fallback/ingestor
+
+        # ========== CATALOG SERVICE (port 8081) ==========
+        - id: catalog-service
+          uri: http://localhost:8081
+          predicates:
+            - Path=/api/cards/**, /api/sets/**, /api/images/**, /api/symbols/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: catalogCircuitBreaker
+                fallbackUri: forward:/fallback/catalog
+
+        # ========== MARKET SERVICE (port 8082) ==========
+        - id: market-service
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/prices/**, /api/admin/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: marketCircuitBreaker
+                fallbackUri: forward:/fallback/market
+
+      # Default filters applied to all routes
+      default-filters:
+        - name: Retry
+          args:
+            retries: 3
+            statuses: BAD_GATEWAY,GATEWAY_TIMEOUT
+            methods: GET
+            backoff:
+              firstBackoff: 50ms
+              maxBackoff: 500ms
+              factor: 2
+              basedOnPreviousValue: false
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway,prometheus,metrics
+  endpoint:
+    gateway:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+  # Distributed tracing configuration
+  tracing:
+    sampling:
+      probability: 1.0
+    baggage:
+      enabled: true
+      correlation:
+        enabled: true
+  zipkin:
+    tracing:
+      # Zipkin endpoint is in application-local.yml
+      # Or set via environment variable: ZIPKIN_ENDPOINT
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+logging:
+  level:
+    com.urza.gateway: INFO
+    org.springframework.cloud.gateway: DEBUG
+  pattern:
+    level: '%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]'
+
+# SpringDoc OpenAPI Configuration for Gateway (Aggregated Swagger UI)
+springdoc:
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui
+    urls:
+      - name: Market Service
+        url: /v3/api-docs/market
+      - name: Catalog Service
+        url: /v3/api-docs/catalog
+      - name: Ingestor Service
+        url: /v3/api-docs/ingestor
+    urls-primary-name: Market Service
+  api-docs:
+    enabled: false  # Gateway doesn't have its own APIs to document
+  use-management-port: false
